@@ -1,0 +1,20 @@
+<!-- FLIP: its own colours per look (paper, tools) -->
+<style id="tool-tokens">
+/* FLIP · tool tokens. The card face is paper in every look (like a real index card), so ink colours read the same
+   on every theme and every device. One block per theme, same names. */
+:root[data-theme="glass"]{
+  --paper:#F6F8FB; --paper-text:#1B1B1F; --paper-hint:rgba(27,27,31,.34); --paper-rule:rgba(27,27,31,.07);
+  --paper-shadow:0 0 0 1px rgba(255,255,255,.10),0 24px 60px -22px rgba(0,0,0,.75),0 2px 6px rgba(0,0,0,.25);
+  --paper-sel:rgba(74,125,181,.28); --tool-on-bg:rgba(125,177,230,.18); --tool-on-text:#F1F6FA; --pop-ring:rgba(255,255,255,.9);
+}
+:root[data-theme="ember"]{
+  --paper:#FFF8F1; --paper-text:#1B1B1F; --paper-hint:rgba(27,27,31,.34); --paper-rule:rgba(120,60,20,.08);
+  --paper-shadow:0 0 0 1px rgba(255,180,120,.10),0 24px 60px -22px rgba(0,0,0,.8),0 2px 6px rgba(0,0,0,.3);
+  --paper-sel:rgba(255,106,43,.25); --tool-on-bg:rgba(255,106,43,.18); --tool-on-text:#FFF4EE; --pop-ring:rgba(255,244,238,.9);
+}
+:root[data-theme="prism"]{
+  --paper:#FFFFFF; --paper-text:#1B1B1F; --paper-hint:rgba(27,27,31,.32); --paper-rule:rgba(20,22,40,.06);
+  --paper-shadow:0 0 0 1px rgba(20,22,40,.07),0 22px 48px -22px rgba(40,30,120,.30),0 1px 2px rgba(20,22,40,.06);
+  --paper-sel:rgba(91,72,245,.2); --tool-on-bg:rgba(91,72,245,.12); --tool-on-text:#12131C; --pop-ring:#12131C;
+}
+</style>

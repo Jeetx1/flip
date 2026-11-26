@@ -1,0 +1,16 @@
+<!-- FLIP: its own effect (The flip), scoped to html.fx-flip -->
+<style id="tool-effects">
+/* FLIP · tool effect. Signature · "The flip": a card turns over in 3D when you show the answer.
+   Off (or reduced motion): the answer fades in. Never carries function. */
+html.fx-flip .flipper{transform-style:preserve-3d}
+html.fx-flip .flipper > .face{-webkit-backface-visibility:hidden;backface-visibility:hidden;opacity:1;transition:none}
+html.fx-flip .flipper .back{transform:rotateY(180deg)}
+html.fx-flip .flipper.is-flipped{transform:rotateY(180deg)}
+html.fx-flip .flipper.is-flipped .front{opacity:1}
+@media (prefers-reduced-motion:reduce){
+  html.fx-flip .flipper,html.fx-flip .flipper.is-flipped{transform:none}
+  html.fx-flip .flipper .back{transform:none;opacity:0;transition:opacity .2s}
+  html.fx-flip .flipper.is-flipped .back{opacity:1}
+  html.fx-flip .flipper.is-flipped .front{opacity:0}
+}
+</style>

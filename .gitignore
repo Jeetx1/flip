@@ -1,0 +1,17 @@
+# your cards: never in the repo (a GitHub Pages repo is public).
+# Every .json is blocked whatever its name (iPhone saves can add " 1" or " (1)"); only package.json belongs here:
+private/
+*.json
+!package.json
+*BACKUP*
+# dated offline copies of the app live in the app folder, not here
+*_FLIP.html
+*PREVIEW*.html
+# test output and tooling
+tests/shots/
+node_modules/
+package-lock.json
+__pycache__/
+.DS_Store
+Thumbs.db
+desktop.ini
