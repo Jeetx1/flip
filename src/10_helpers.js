@@ -30,7 +30,8 @@ function h(tag, attrs, kids){
     if (v === null || v === undefined || v === false) continue;
     if (a === 'class') e.className = v;
     else if (a === 'html') e.innerHTML = v;
-    else if (a === 'style' && typeof v === 'object') Object.assign(e.style, v);
+    /* custom properties (--c, --n …) need setProperty: Object.assign ignores them silently */
+    else if (a === 'style' && typeof v === 'object') for (const p in v){ if (p.slice(0, 2) === '--') e.style.setProperty(p, v[p]); else e.style[p] = v[p]; }
     else if (a.slice(0, 2) === 'on' && typeof v === 'function') e.addEventListener(a.slice(2), v);
     else e.setAttribute(a, v === true ? '' : v);
   }
@@ -88,15 +89,24 @@ const newSide = () => ({ html: '', ink: [] });
 function newCard(){ const t = new Date().toISOString(); return { id: uid(), created: t, updated: t, front: newSide(), back: newSide(), srs: { box: 0, due: null, reps: 0, lapses: 0, last: null } }; }
 
 const OK_TAGS = { B: 1, STRONG: 1, I: 1, EM: 1, U: 1, S: 1, STRIKE: 1, SPAN: 1, FONT: 1, BR: 1, DIV: 1, P: 1, UL: 1, OL: 1, LI: 1, SUB: 1, SUP: 1, MARK: 1 };
-const DROP_TAGS = { SCRIPT: 1, STYLE: 1, IFRAME: 1, OBJECT: 1, EMBED: 1, IMG: 1, SVG: 1, LINK: 1, META: 1, VIDEO: 1, AUDIO: 1, CANVAS: 1, TEMPLATE: 1, FORM: 1, INPUT: 1, BUTTON: 1, TEXTAREA: 1, SELECT: 1 };
+const DROP_TAGS = { SCRIPT: 1, STYLE: 1, IFRAME: 1, OBJECT: 1, EMBED: 1, SVG: 1, LINK: 1, META: 1, VIDEO: 1, AUDIO: 1, CANVAS: 1, TEMPLATE: 1, FORM: 1, INPUT: 1, BUTTON: 1, TEXTAREA: 1, SELECT: 1 };
 const OK_STYLE = ['color', 'background-color', 'text-align', 'font-weight', 'font-style', 'text-decoration-line'];
-/* text from a file or the clipboard: only formatting survives (no scripts, links, images, fonts or sizes from elsewhere) */
+/* pictures live inside the card's text as embedded data (never a link to elsewhere); width as a share of the card */
+const IMG_SRC = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
+/* text from a file or the clipboard: only formatting and embedded pictures survive (no scripts, links, fonts or sizes from elsewhere) */
 function clean(html){
   const t = document.createElement('template'); t.innerHTML = String(html || '');
   (function walk(n){
     Array.prototype.slice.call(n.childNodes).forEach(c => {
       if (c.nodeType === 3) return;
       if (c.nodeType !== 1){ c.remove(); return; }
+      if (c.tagName === 'IMG'){
+        const src = c.getAttribute('src') || '', w = /^(\d{1,3})%$/.exec(c.style.width || '');
+        if (!IMG_SRC.test(src)){ c.remove(); return; }
+        Array.prototype.slice.call(c.attributes).forEach(a => c.removeAttribute(a.name));
+        c.setAttribute('src', src); if (w && +w[1] >= 10 && +w[1] <= 100) c.setAttribute('style', 'width:' + w[1] + '%');
+        return;
+      }
       if (DROP_TAGS[c.tagName]){ c.remove(); return; }
       walk(c);
       if (!OK_TAGS[c.tagName]){ c.replaceWith.apply(c, Array.prototype.slice.call(c.childNodes)); return; }
@@ -112,7 +122,7 @@ function clean(html){
   return t.innerHTML;
 }
 function textOf(html){ const t = document.createElement('template'); t.innerHTML = html || ''; return (t.content.textContent || '').replace(/\s+/g, ' ').trim(); }
-const sideBlank = s => !s || (!textOf(s.html) && !(s.ink && s.ink.length));
+const sideBlank = s => !s || (!textOf(s.html) && !(s.ink && s.ink.length) && !/<img\b/i.test(s.html || ''));
 const cardBlank = c => sideBlank(c.front) && sideBlank(c.back);
 function normSide(s){ s = s && typeof s === 'object' ? s : {}; s.html = clean(s.html); s.ink = Array.isArray(s.ink) ? s.ink.filter(k => k && typeof k.t === 'string' && Array.isArray(k.p)) : []; return s; }
 function normalize(d){

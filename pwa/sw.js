@@ -2,7 +2,7 @@
    in the background the network is asked for a newer copy, which is used from the next start on.
    The cache name carries the build version (same as <meta name="build"> in src/01_head.html): a new build = a new cache.
    All Design Lab apps share the origin jeetx1.github.io and with it one cache storage: only FLIP's own caches are cleared. */
-const CACHE = 'flip-2026-11-26.1';
+const CACHE = 'flip-2026-11-30.1';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => {
   /* cache: 'reload' skips the browser's HTTP cache, so a new build never caches the previous page */

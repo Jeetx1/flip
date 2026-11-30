@@ -193,7 +193,7 @@ function renderHome(animate){
   });
 }
 function deckDialog(d){
-  const inp = h('input', { class: 'input', value: d ? d.name : '', placeholder: 'e.g. KORE · Kostenrechnung', autocomplete: 'off', maxlength: '80' });
+  const inp = h('input', { class: 'input', value: d ? d.name : '', placeholder: 'e.g. Spanish · Verbs', autocomplete: 'off', maxlength: '80' });
   let col = d ? d.colour : (DATA.decks.length % 5) + 1;
   const cols = h('div', { class: 'colours' }, [1, 2, 3, 4, 5].map(i => h('button', { type: 'button', class: 'c' + i + (i === col ? ' is-on' : ''), 'aria-label': 'Colour ' + i, onclick: e => { col = i; $$('button', cols).forEach(b => b.classList.toggle('is-on', b === e.currentTarget)); } })));
   const body = h('div', { style: { display: 'grid', gap: '16px' } }, [h('label', { class: 'field' }, [h('span', { class: 'field__label' }, ['Name']), inp]), h('div', { class: 'field' }, [h('span', { class: 'field__label' }, ['Colour']), cols])]);

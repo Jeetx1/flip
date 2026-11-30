@@ -35,7 +35,7 @@ function renderEditor(){
 }
 function updateEmpty(){
   const s = edSide(), t = $('#edText');
-  $('#edFace').classList.toggle('is-empty', !!s && !(t.textContent || '').trim() && !t.querySelector('li') && !s.ink.length && document.activeElement !== t);
+  $('#edFace').classList.toggle('is-empty', !!s && !(t.textContent || '').trim() && !t.querySelector('li, img') && !s.ink.length && document.activeElement !== t);
 }
 function paintBase(){ const s = edSide(); if (s) paint($('#edFace canvas.base'), s.ink); }
 function gotoCard(step){
@@ -107,6 +107,8 @@ function buildTools(){
     tb('width', '<i class="wd"></i>', 'Line width', () => { UI.width = (UI.width + 1) % 3; syncTools(); scheduleWork(); })
   ]));
   T.appendChild(g('type draw', [sep(),
+    tb('image', icon('image', 19), 'Add a picture (or paste one with Ctrl+V)', () => pickImages()),
+    sep(),
     tb('undo', icon('undo', 19), 'Undo (Ctrl+Z)', () => undo()),
     tb('redo', icon('redo', 19), 'Redo (Ctrl+Y)', () => redo())
   ]));
@@ -182,7 +184,7 @@ function onTextInput(){
 
 /* ---- popovers: colours and sizes */
 let POP = null;
-function closePop(){ if (POP){ POP.el.remove(); document.removeEventListener('pointerdown', POP.off, true); POP = null; } }
+function closePop(){ if (POP){ const p = POP; POP = null; p.el.remove(); document.removeEventListener('pointerdown', p.off, true); if (p.onClose) p.onClose(); } }
 function popover(anchor, content){
   closePop();
   const p = h('div', { class: 'pop' }, content);
@@ -214,6 +216,67 @@ function sizePop(anchor){
   if (POP && POP.anchor === anchor){ closePop(); return; }
   popover(anchor, SIZES.map(([l, n]) => h('button', { type: 'button', class: 'menu__item', style: { fontSize: [12, 14, 17, 21][SIZES.findIndex(s => s[1] === n)] + 'px' }, onclick: () => { exec('fontSize', n); closePop(); } }, [l])));
   POP.anchor = anchor;
+}
+
+/* ---- pictures: toolbar button, Ctrl+V and drag and drop. They sit in the card's text (embedded, scaled down so the
+   file stays small) and the ink is drawn on top, so a screenshot can be marked up with the pen. */
+const IMG_MAX = 1600;                                         // longest side in pixels
+function imageFiles(dt){
+  if (!dt) return [];
+  const fromItems = Array.prototype.slice.call(dt.items || []).filter(i => i.kind === 'file' && /^image\//.test(i.type)).map(i => i.getAsFile()).filter(Boolean);
+  return fromItems.length ? fromItems : Array.prototype.slice.call(dt.files || []).filter(f => /^image\//.test(f.type));
+}
+function loadImage(file){
+  return new Promise((ok, no) => {
+    const u = URL.createObjectURL(file), im = new Image();
+    im.onload = () => { URL.revokeObjectURL(u); ok(im); };
+    im.onerror = () => { URL.revokeObjectURL(u); no(new Error('not a picture')); };
+    im.src = u;
+  });
+}
+async function imageData(file){
+  const im = await loadImage(file), k = Math.min(1, IMG_MAX / Math.max(im.naturalWidth, im.naturalHeight, 1));
+  const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(im.naturalWidth * k)); cv.height = Math.max(1, Math.round(im.naturalHeight * k));
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, cv.width, cv.height);   // see-through parts on white, like the paper
+  ctx.imageSmoothingQuality = 'high'; ctx.drawImage(im, 0, 0, cv.width, cv.height);
+  /* screenshots stay sharp as PNG while small; photos and big shots go lossy (WebP, or JPEG where WebP can't be written) */
+  if (file.type === 'image/png'){ const p = cv.toDataURL('image/png'); if (p.length < 450000) return p; }
+  const w = cv.toDataURL('image/webp', .86);
+  return /^data:image\/webp/.test(w) ? w : cv.toDataURL('image/jpeg', .86);
+}
+async function insertImages(files){
+  if (!files.length || UI.page !== 'edit') return;
+  const was = UI.mode;
+  if (was !== 'type') setMode('type', true);
+  let n = 0;
+  for (const f of files){
+    try {
+      const src = await imageData(f);
+      restoreSel();
+      document.execCommand('insertHTML', false, '<img src="' + src + '">');
+      n++;
+    } catch (e){ toast('Could not add that picture', { type: 'error', sub: (f.name || 'The file') + ' is not a picture this browser can read.' }); }
+  }
+  if (n){ onTextInput(); flushText(); }
+  if (was !== 'type') setMode(was, true);
+}
+function pickImages(){
+  const inp = h('input', { type: 'file', accept: 'image/*', multiple: true, style: { position: 'fixed', left: '-9999px' } });
+  inp.addEventListener('change', () => { const f = Array.prototype.slice.call(inp.files || []); inp.remove(); insertImages(f); });
+  document.body.appendChild(inp); inp.click();
+}
+const IMG_SIZES = [['Small', 25], ['Medium', 50], ['Large', 75], ['Full width', 100]];
+function imagePop(img){
+  if (POP && POP.anchor === img){ closePop(); return; }
+  const cur = (/^(\d+)%$/.exec(img.style.width) || [])[1];
+  const set = w => { if (w) img.style.width = w + '%'; else img.removeAttribute('style'); onTextInput(); closePop(); };
+  popover(img, [h('span', { class: 'row-label' }, ['Picture']),
+    ...IMG_SIZES.map(([l, w]) => h('button', { type: 'button', class: 'menu__item' + (String(w) === cur ? ' is-selected' : ''), onclick: () => set(w) }, [l])),
+    h('button', { type: 'button', class: 'menu__item' + (cur ? '' : ' is-selected'), onclick: () => set(0) }, ['Natural size']),
+    h('button', { type: 'button', class: 'menu__item', 'data-act': 'remove', onclick: () => { img.remove(); onTextInput(); flushText(); closePop(); } }, ['Remove picture'])]);
+  img.classList.add('is-sel');
+  POP.anchor = img; POP.onClose = () => { img.classList.remove('is-sel'); if (!img.getAttribute('class')) img.removeAttribute('class'); };
 }
 
 /* ---- undo/redo: ink in Draw, the browser's own text undo in Type */
@@ -341,12 +404,30 @@ function initPen(){
   const t = $('#edText');
   t.addEventListener('input', onTextInput);
   t.addEventListener('focus', updateEmpty); t.addEventListener('blur', () => { flushText(); updateEmpty(); });
-  /* pasted text keeps line breaks, not the formatting of wherever it came from */
+  /* a pasted picture goes in as a picture; pasted text keeps line breaks, not the formatting of wherever it came from */
   t.addEventListener('paste', e => {
+    const imgs = imageFiles(e.clipboardData);
+    if (imgs.length){ e.preventDefault(); insertImages(imgs); return; }
     const txt = e.clipboardData && e.clipboardData.getData('text/plain');
     if (txt === undefined || txt === null) return;
     e.preventDefault(); document.execCommand('insertText', false, txt);
   });
+  /* Ctrl+V while the text is not focused (Draw mode, after a click on the toolbar) still adds the picture */
+  document.addEventListener('paste', e => {
+    if (UI.page !== 'edit' || t.contains(e.target) || (e.target.closest && e.target.closest('input, textarea, [contenteditable="true"], .modal, dialog'))) return;
+    const imgs = imageFiles(e.clipboardData);
+    if (imgs.length){ e.preventDefault(); insertImages(imgs); }
+  });
+  /* dropping picture files on the card adds them where they land; anything else dropped is ignored */
+  face.addEventListener('dragover', e => { if (UI.page === 'edit') e.preventDefault(); });
+  face.addEventListener('drop', e => {
+    e.preventDefault();
+    const imgs = imageFiles(e.dataTransfer); if (!imgs.length) return;
+    if (UI.mode === 'type' && document.caretRangeFromPoint){ const r = document.caretRangeFromPoint(e.clientX, e.clientY); if (r && t.contains(r.startContainer)) SEL = r; }
+    insertImages(imgs);
+  });
   t.addEventListener('drop', e => e.preventDefault());
+  /* a click on a picture: its size, or remove it */
+  t.addEventListener('click', e => { if (UI.mode === 'type' && e.target.tagName === 'IMG') imagePop(e.target); });
 }
 

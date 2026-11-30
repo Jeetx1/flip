@@ -47,6 +47,10 @@
 .face__text::selection,.face__text *::selection{background:var(--paper-sel)}
 .face__text ul,.face__text ol{margin:.2em 0;padding-left:1.3em}
 .face__text p,.face__text div{margin:0}
+.face__text img{max-width:100%;max-height:58cqw;height:auto;object-fit:contain;vertical-align:middle;border-radius:.8cqw}
+.face.ed .face__text img{cursor:pointer}
+.face__text img.is-sel{outline:2px solid var(--pop-ring);outline-offset:2px}
+.face.is-draw .face__text img{cursor:inherit}
 .face__text font[size="1"]{font-size:.6em} .face__text font[size="2"]{font-size:.78em} .face__text font[size="3"]{font-size:1em}
 .face__text font[size="4"]{font-size:1.2em} .face__text font[size="5"]{font-size:1.45em} .face__text font[size="6"]{font-size:1.9em} .face__text font[size="7"]{font-size:2.5em}
 .face.is-empty .face__text::before{content:attr(data-hint);color:var(--paper-hint);pointer-events:none}

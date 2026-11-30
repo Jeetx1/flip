@@ -43,12 +43,43 @@ const inkOf = page => page.evaluate(() => { const d = DATA.decks.find(x => x.id 
   await page.keyboard.press('Control+A');
   await page.locator('[data-t="bold"]').click();
   await page.locator('[data-t="hilite"]').click();
+  const sw = await page.locator('.pop .pal button').evaluateAll(bs => bs.slice(0, 2).map(b => getComputedStyle(b).backgroundColor));
+  ok(sw[0] === 'rgb(253, 224, 71)' && sw[1] === 'rgb(134, 239, 172)', 'highlight swatches show their colours (' + sw.join(' / ') + ')');
   await page.locator('.pop .pal button').first().click();
   await page.keyboard.press('End'); await page.keyboard.type(' = Erlös minus variable Kosten');
   await page.waitForTimeout(400);
   const front = await page.evaluate(() => { const d = DATA.decks.find(x => x.id === UI.deck); return d.cards[d.cards.length - 1].front.html; });
   ok(/<b>|font-weight/.test(front), 'bold is stored'); ok(/background-color/.test(front), 'highlight is stored');
   ok(await page.locator('#saveBtn.is-dirty').count() === 1, 'Save blinks after a change');
+
+  /* pictures: Ctrl+V in the text, Ctrl+V in Draw mode, the toolbar button; size and remove; stored in the side's html */
+  const makePng = (w, hh) => page.evaluate(([w, hh]) => { const c = document.createElement('canvas'); c.width = w; c.height = hh; const x = c.getContext('2d'); x.fillStyle = '#2563EB'; x.fillRect(0, 0, w, hh); x.fillStyle = '#DC2626'; x.fillRect(w / 4, hh / 4, w / 2, hh / 2); return c.toDataURL('image/png'); }, [w, hh]);
+  const pasteImg = (sel, w, hh) => page.evaluate(([sel, w, hh]) => new Promise(res => {
+    const c = document.createElement('canvas'); c.width = w; c.height = hh; const x = c.getContext('2d'); x.fillStyle = '#16A34A'; x.fillRect(0, 0, w, hh);
+    c.toBlob(b => { const dt = new DataTransfer(); dt.items.add(new File([b], 'shot.png', { type: 'image/png' })); document.querySelector(sel).dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt })); res(); }, 'image/png');
+  }), [sel, w, hh]);
+  await page.keyboard.press('End');
+  await pasteImg('#edText', 400, 300); await page.waitForTimeout(500);
+  ok(await page.locator('#edText img').count() === 1, 'Ctrl+V pastes a picture into the text');
+  await page.locator('#modeSeg button[data-mode="draw"]').click();
+  await pasteImg('body', 3200, 1600); await page.waitForTimeout(700);
+  const big = await page.evaluate(() => { const i = document.querySelectorAll('#edText img')[1]; return i ? i.naturalWidth + 'x' + i.naturalHeight : 'none'; });
+  ok(big === '1600x800', 'Ctrl+V in Draw mode adds it too, scaled to 1600 px (' + big + ')');
+  ok(await page.locator('#modeSeg button.is-active').textContent() === 'Draw', 'and stays in Draw mode');
+  await page.locator('#modeSeg button[data-mode="type"]').click();
+  const pngPath = path.join(SHOTS, 'upload-test.png'); fs.writeFileSync(pngPath, Buffer.from((await makePng(300, 200)).split(',')[1], 'base64'));
+  const [ic] = await Promise.all([page.waitForEvent('filechooser'), page.locator('[data-t="image"]').click()]);
+  await ic.setFiles(pngPath); await page.waitForTimeout(600);
+  ok(await page.locator('#edText img').count() === 3, 'the picture button adds a file');
+  await page.locator('#edText img').first().click();
+  await page.locator('.pop .menu__item', { hasText: 'Medium' }).click();
+  await page.locator('#edText img').nth(2).click();
+  await page.locator('.pop .menu__item', { hasText: 'Remove picture' }).click();
+  await page.waitForTimeout(400);
+  const fh = await page.evaluate(() => { const d = DATA.decks.find(x => x.id === UI.deck); return d.cards[d.cards.length - 1].front.html; });
+  ok((fh.match(/<img src="data:image\/(png|webp|jpeg);base64,/g) || []).length === 2 && /<img[^>]*style="width:50%"/.test(fh) && !/is-sel|class=/.test(fh), 'pictures stored (size set, one removed)');
+  ok(await page.evaluate(() => !sideBlank({ html: '<img src="data:image/png;base64,AAAA">', ink: [] })), 'a side with only a picture is not empty');
+  await page.screenshot({ path: path.join(SHOTS, 'desk-pictures.png') });
 
   /* the pen draws in Type mode (no switching) */
   await draw(page, '#edFace', [[.1, .8], [.2, .85], [.3, .82], [.4, .88]], 'pen');
@@ -126,15 +157,17 @@ const inkOf = page => page.evaluate(() => { const d = DATA.decks.find(x => x.id 
   const J = JSON.parse(fs.readFileSync(p, 'utf8'));
   ok(J.app === 'flip' && J.decks[0].cards.length === 4 && J.settings.theme === 'prism' && J.saved, 'file holds decks, cards, look and stamp');
   ok(J.decks[0].cards[3].front.ink.length === 4, 'file holds the ink');
+  ok((J.decks[0].cards[3].front.html.match(/<img /g) || []).length === 2, 'file holds the pictures');
   ok(await page.locator('#saveBtn.is-dirty').count() === 0, 'Saved after saving');
   /* a tampered file: scripts never survive */
-  J.decks[0].cards[0].front.html = '<b>ok</b><img src=x onerror="window.__x=1"><script>window.__x=1</script><span onclick="x()" style="color:red;background:url(x)">t</span>';
+  J.decks[0].cards[0].front.html = '<b>ok</b><img src=x onerror="window.__x=1"><img src="https://example.com/a.png"><img src="data:image/png;base64,iVBORw0KGgo=" onerror="window.__x=1" style="width:50%;position:fixed"><script>window.__x=1</script><span onclick="x()" style="color:red;background:url(x)">t</span>';
   fs.writeFileSync(p, JSON.stringify(J));
   const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.locator('#openBtn').click()]);
   await fc.setFiles(p);
   await page.waitForSelector('[data-page="home"]:not([hidden])');
   const h0 = await page.evaluate(() => DATA.decks[0].cards[0].front.html);
-  ok(!/img|script|onclick|url/.test(h0) && /<b>ok<\/b>/.test(h0) && /color/.test(h0), 'opened file is cleaned: ' + h0);
+  ok(!/script|onclick|onerror|url|example\.com|src="x"|fixed/.test(h0) && /<b>ok<\/b>/.test(h0) && /color/.test(h0), 'opened file is cleaned: ' + h0);
+  ok((h0.match(/<img/g) || []).length === 1 && h0.includes('<img src="data:image/png;base64,iVBORw0KGgo=" style="width:50%">'), 'only embedded pictures survive, without handlers');
   ok(await page.evaluate(() => !window.__x), 'no script ran');
   await page.screenshot({ path: path.join(SHOTS, 'desk-home.png') });
   await ctx.close();
